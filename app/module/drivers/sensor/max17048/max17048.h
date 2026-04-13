@@ -26,13 +26,13 @@ extern "C" {
 #define REG_STATUS 0x1A
 
 /* CONFIG register bit fields */
-#define CONFIG_ATHD_MASK  0x001F   /* alert threshold [4:0]: hw value = 32 - percent */
-#define CONFIG_ALSC       BIT(6)   /* alert on SoC change (1% steps) */
-#define CONFIG_ALRT       BIT(5)   /* alert flag — write 0 to clear */
-#define CONFIG_SLEEP      BIT(7)   /* sleep enable */
+#define CONFIG_ATHD_MASK 0x001F /* alert threshold [4:0]: hw value = 32 - percent */
+#define CONFIG_ALSC BIT(6)      /* alert on SoC change (1% steps) */
+#define CONFIG_ALRT BIT(5)      /* alert flag — write 0 to clear */
+#define CONFIG_SLEEP BIT(7)     /* sleep enable */
 
 /* STATUS register */
-#define STATUS_EnVR       BIT(14)  /* EnVR: enable Vreset alert */
+#define STATUS_EnVR BIT(14) /* EnVR: enable Vreset alert */
 
 struct max17048_config {
     struct i2c_dt_spec i2c_bus;

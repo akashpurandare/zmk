@@ -245,7 +245,7 @@ static const struct sensor_driver_api max17048_api_table = {.sample_fetch = max1
                                                             .channel_get = max17048_channel_get};
 
 #if DT_INST_NODE_HAS_PROP(0, alert_gpios)
-#define MAX17048_ALERT_INIT(inst)                                                                   \
+#define MAX17048_ALERT_INIT(inst)                                                                  \
     .alert_gpio = GPIO_DT_SPEC_INST_GET(inst, alert_gpios),                                        \
     .alert_threshold_pct = DT_INST_PROP_OR(inst, alert_low_percent_threshold, 4),
 #else
@@ -254,9 +254,7 @@ static const struct sensor_driver_api max17048_api_table = {.sample_fetch = max1
 
 #define MAX17048_INIT(inst)                                                                        \
     static const struct max17048_config max17048_##inst##_config = {                               \
-        .i2c_bus = I2C_DT_SPEC_INST_GET(inst),                                                    \
-        MAX17048_ALERT_INIT(inst)                                                                  \
-    };                                                                                             \
+        .i2c_bus = I2C_DT_SPEC_INST_GET(inst), MAX17048_ALERT_INIT(inst)};                         \
                                                                                                    \
     static struct max17048_drv_data max17048_##inst##_drvdata = {                                  \
         .raw_state_of_charge = 0,                                                                  \
