@@ -10,6 +10,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 #include <zephyr/drivers/i2c.h>
+#include <zephyr/drivers/gpio.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/drivers/sensor.h>
 
@@ -196,6 +197,45 @@ static int max17048_init(const struct device *dev) {
     // set the default rcomp value -- 0x97, as stated in the datasheet
     set_rcomp_value(dev, 0x97);
 
+#if DT_INST_NODE_HAS_PROP(0, alert_gpios)
+    /* Configure ATHD alert threshold in CONFIG register.
+     * Hardware field value = 32 − threshold_percent (clamped 1–32). */
+    if (!gpio_is_ready_dt(&config->alert_gpio)) {
+        LOG_WRN("ALRT GPIO not ready");
+        return -ENODEV;
+    }
+    err = gpio_pin_configure_dt(&config->alert_gpio, GPIO_INPUT);
+    if (err != 0) {
+        LOG_WRN("failed to configure ALRT GPIO: %d", err);
+        return err;
+    }
+
+    /* Set alert threshold in CONFIG[4:0] (ATHD). */
+    uint16_t cfg_reg = 0;
+    err = read_register(dev, REG_CONFIG, &cfg_reg);
+    if (err == 0) {
+        uint8_t athd = (uint8_t)(32 - CLAMP(config->alert_threshold_pct, 1, 32));
+        cfg_reg = (cfg_reg & ~CONFIG_ATHD_MASK) | (athd & CONFIG_ATHD_MASK);
+        err = write_register(dev, REG_CONFIG, cfg_reg);
+        if (err != 0) {
+            LOG_WRN("failed to write CONFIG ATHD: %d", err);
+        } else {
+            LOG_INF("ALRT threshold set to %d%%", config->alert_threshold_pct);
+        }
+    }
+
+    /* Register edge-falling GPIO interrupt on ALRT (open-drain, ext. pull-up). */
+    gpio_init_callback(&drv_data->alert_cb, NULL, BIT(config->alert_gpio.pin));
+    err = gpio_add_callback(config->alert_gpio.port, &drv_data->alert_cb);
+    if (err != 0) {
+        LOG_WRN("failed to add ALRT GPIO callback: %d", err);
+    }
+    err = gpio_pin_interrupt_configure_dt(&config->alert_gpio, GPIO_INT_EDGE_FALLING);
+    if (err != 0) {
+        LOG_WRN("failed to configure ALRT interrupt: %d", err);
+    }
+#endif /* DT_INST_NODE_HAS_PROP(0, alert_gpios) */
+
     LOG_INF("device initialised at 0x%x (version %d)", config->i2c_bus.addr, ic_version);
 
     return 0;
@@ -204,9 +244,19 @@ static int max17048_init(const struct device *dev) {
 static const struct sensor_driver_api max17048_api_table = {.sample_fetch = max17048_sample_fetch,
                                                             .channel_get = max17048_channel_get};
 
+#if DT_INST_NODE_HAS_PROP(0, alert_gpios)
+#define MAX17048_ALERT_INIT(inst)                                                                   \
+    .alert_gpio = GPIO_DT_SPEC_INST_GET(inst, alert_gpios),                                        \
+    .alert_threshold_pct = DT_INST_PROP_OR(inst, alert_low_percent_threshold, 4),
+#else
+#define MAX17048_ALERT_INIT(inst)
+#endif
+
 #define MAX17048_INIT(inst)                                                                        \
     static const struct max17048_config max17048_##inst##_config = {                               \
-        .i2c_bus = I2C_DT_SPEC_INST_GET(inst)};                                                    \
+        .i2c_bus = I2C_DT_SPEC_INST_GET(inst),                                                    \
+        MAX17048_ALERT_INIT(inst)                                                                  \
+    };                                                                                             \
                                                                                                    \
     static struct max17048_drv_data max17048_##inst##_drvdata = {                                  \
         .raw_state_of_charge = 0,                                                                  \
@@ -214,7 +264,6 @@ static const struct sensor_driver_api max17048_api_table = {.sample_fetch = max1
         .raw_vcell = 0,                                                                            \
     };                                                                                             \
                                                                                                    \
-    /* This has to init after SPI master */                                                        \
     DEVICE_DT_INST_DEFINE(inst, max17048_init, NULL, &max17048_##inst##_drvdata,                   \
                           &max17048_##inst##_config, POST_KERNEL, CONFIG_SENSOR_INIT_PRIORITY,     \
                           &max17048_api_table);

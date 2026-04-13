@@ -9,4 +9,22 @@ description: >
 
 compatible: "zmk,maxim-max17048"
 
-include: [i2c-device.yaml]
+include: [i2c-device.yaml, base.yaml]
+
+properties:
+  alert-gpios:
+    type: phandle-array
+    description: >
+      GPIO connected to the open-drain ALRT pin of the MAX17048.
+      Should be configured active-low. The Adafruit MAX17048 STEMMA QT breakout already
+      includes a 10 kΩ pull-up to VIN onboard. For bare IC designs fit a 10 kΩ to 3.3 V.
+      When SoC falls below alert-low-percent-threshold the ALRT line asserts low,
+      triggering a GPIO interrupt that wakes the nRF52840 from sleep.
+
+  alert-low-percent-threshold:
+    type: int
+    default: 4
+    description: >
+      State-of-charge percentage at which the ALRT interrupt fires.
+      Mapped to the ATHD field in the MAX17048 CONFIG register (register 0x0C,
+      bits [4:0]; hardware value = 32 − threshold).  Valid range 1–32.
